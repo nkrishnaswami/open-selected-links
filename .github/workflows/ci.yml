@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, master]
 
+# Least privilege for GITHUB_TOKEN: every job only needs to read the code.
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: Lint, type-check, and test
