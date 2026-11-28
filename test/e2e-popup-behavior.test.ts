@@ -290,11 +290,6 @@ test('Open with "new window" checked puts only the checked links in a new window
 });
 
 test('hovering a link row highlights that link on the page, and leaving clears it', async () => {
-  // Known bug: SelectionLinkExtractor.processFragment collects anchors from
-  // range.cloneContents(), so the content script highlights detached clones
-  // instead of the page's own links. Remove this once that's fixed —
-  // Playwright reports an expected-to-fail test that passes as a failure.
-  test.fail();
   const page = await context.newPage();
   await page.goto(server.url);
   await selectTestPageContent(page);

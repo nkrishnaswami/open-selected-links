@@ -806,3 +806,36 @@ test('processSelection: traverses open shadow root for <area> elements', () => {
   expect(extractor.links).toEqual(['http://localhost/shadow-area']);
   expect(extractor.labels).toEqual(['Shadow Area']);
 });
+
+test('processSelection: records the live page elements, not clones, for highlighting', () => {
+  window.location.href = 'file:///testdoc.html';
+  document.body.innerHTML = doc1;
+
+  const extractor = new SelectionLinkExtractor();
+  document.getSelection()!.selectAllChildren(document.body);
+  extractor.processSelection();
+
+  const pageAnchors = Array.from(document.querySelectorAll('a'))
+    .filter(a => a.href.startsWith('http'));
+  expect(extractor.anchors).toHaveLength(pageAnchors.length);
+  extractor.anchors.forEach((anchor, idx) => expect(anchor).toBe(pageAnchors[idx]));
+});
+
+test('processSelection: a partly selected link keeps its selected-text label but records the live element', () => {
+  window.location.href = 'file:///testdoc.html';
+  document.body.innerHTML = '<p id="p"><a id="a1" href="http://localhost/one">first link</a> and <a id="a2" href="http://localhost/two">second</a></p>';
+
+  const extractor = new SelectionLinkExtractor();
+  const range = document.createRange();
+  range.setStart(document.getElementById('a1')!.firstChild!, 6); // "link"
+  range.setEnd(document.getElementById('p')!, 3); // just past a2
+  const selection = document.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  extractor.processSelection();
+
+  expect(extractor.links).toEqual(['http://localhost/one', 'http://localhost/two']);
+  expect(extractor.labels).toEqual(['link', 'second']);
+  expect(extractor.anchors[0]).toBe(document.getElementById('a1'));
+  expect(extractor.anchors[1]).toBe(document.getElementById('a2'));
+});
