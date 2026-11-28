@@ -1,4 +1,10 @@
 # Next version
+* Fix typing a new tab group name in the popup on Firefox
+  * The "type anywhere to jump into the filter" handler also caught
+    keystrokes typed into the tab group name box, so after the first
+    character focus jumped to the filter and the rest of the name went
+    there instead
+  * The handler now leaves keystrokes in text fields alone
 * Expand test coverage
   * Unit tests for the background service worker: context-menu
     registration, every menu item and keyboard command, copy, frame

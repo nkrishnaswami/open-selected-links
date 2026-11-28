@@ -465,8 +465,7 @@ test('Open puts the checked links in a new, named tab group in the current windo
       document.getElementById('new-window-checkbox').checked = false;
       for (const cb of document.querySelectorAll('input[name="select-links"]')) cb.checked = true;
     `);
-    // Set directly: typing it hits the keystroke-redirect bug tested below.
-    await executeScript(`document.getElementById('tab-group-name').value = 'Reading';`);
+    await sendKeys(await findElement('#tab-group-name'), 'Reading');
     await click(await findElement('#open-button'));
 
     const opened = await waitForTabs(homeHandle, targets, targets);
@@ -543,12 +542,10 @@ test('hovering a link row highlights that link on the page on Firefox', async ()
   }
 });
 
-// Known bug: setupFilter's document.body keypress listener moves focus to the
-// filter on *any* keypress, including ones typed into the tab-group name box,
-// so only the first character lands there ("R"; "eading" goes to the filter).
-// Remove test.fail() once that listener ignores keystrokes in text inputs.
+// Regression test: setupFilter's document.body keypress listener used to move
+// focus to the filter on *any* keypress, including ones typed into the
+// tab-group name box, so only the first character landed there in Firefox.
 test('typing a tab group name keeps every character in the name box on Firefox', async () => {
-  test.fail();
   const { homeHandle } = await openTestPageAndPopup(basicServer.url);
   try {
     await sendKeys(await findElement('#tab-group-name'), 'Reading');

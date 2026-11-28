@@ -317,8 +317,7 @@ test('hovering a link row highlights that link on the page, and leaving clears i
 });
 
 // Regression guard for the body keypress redirect into the filter: keys typed
-// into another text field must stay there. (Firefox currently fails this —
-// see the matching test.fail() in test/e2e-firefox.test.ts.)
+// into another text field must stay there.
 test('typing a tab group name keeps every character in the name box', async () => {
   const page = await context.newPage();
   await page.goto(server.url);
