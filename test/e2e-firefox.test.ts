@@ -510,11 +510,7 @@ test('Open with "new window" checked puts only the checked links in a new window
   }
 });
 
-// Known bug, same as the Chrome test of this name: the content script
-// highlights detached clones from range.cloneContents() rather than the
-// page's own links. Remove test.fail() once that's fixed.
 test('hovering a link row highlights that link on the page on Firefox', async () => {
-  test.fail();
   const { homeHandle } = await openTestPageAndPopup(basicServer.url);
   const popupHandle = await getWindowHandle();
   try {

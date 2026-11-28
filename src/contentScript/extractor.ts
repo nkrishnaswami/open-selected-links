@@ -57,23 +57,54 @@ export class SelectionLinkExtractor {
     }
   }
 
-  processFragment(documentFragment: DocumentFragment) {
+  // `liveElements`, when given, are the page's own link elements matching
+  // `documentFragment`'s link elements one-to-one (see liveLinkElements).
+  // They're what get recorded in `anchors`, so that highlighting marks the
+  // links the user can see rather than detached clones from
+  // Range.cloneContents(). Links and labels still come from the fragment,
+  // so a partly selected link is labelled with just its selected text.
+  processFragment(documentFragment: DocumentFragment, liveElements?: LinkElement[]) {
     const base = document.head.querySelector('base');
     const baseURL = base ? base.href : window.location.href;
-    for (const anchor of this.collectLinkElements(documentFragment)) {
+    const elements = this.collectLinkElements(documentFragment);
+    const live = liveElements?.length === elements.length ? liveElements : undefined;
+    for (const [idx, anchor] of elements.entries()) {
       try {
 	const url = new URL(SelectionLinkExtractor.linkURL(anchor), baseURL);
 	if (url.protocol.startsWith('http')) {
 	  this.links.push(url.href);
 	  if (this.debug) { console.log('anchor:', anchor) };
 	  this.labels.push(SelectionLinkExtractor.linkLabel(anchor));
-	  this.anchors.push(anchor);
+	  this.anchors.push(live ? live[idx] : anchor);
 	}
       } catch {
 	console.log('Invalid URL', SelectionLinkExtractor.linkURL(anchor));
       }
     }
     if (this.debug) { console.log('Done processing fragment') }
+  }
+
+  // Clones a range's contents for link extraction, pairing each cloned link
+  // element with the live element it was cloned from.
+  private processRange(range: Range) {
+    this.processFragment(range.cloneContents(), SelectionLinkExtractor.liveLinkElements(range));
+  }
+
+  // The live (light DOM) link elements a range touches, in document order.
+  // Range.cloneContents() clones exactly the elements a range intersects,
+  // also in document order, so these line up one-to-one with the link
+  // elements in the cloned fragment. (A link element that *contains* the
+  // whole range isn't cloned and isn't returned here either: it's the
+  // range's common ancestor or above it.)
+  private static liveLinkElements(range: Range): LinkElement[] {
+    const ancestor = range.commonAncestorContainer;
+    const container: ParentNode | null =
+      ancestor.nodeType === Node.ELEMENT_NODE || ancestor.nodeType === Node.DOCUMENT_FRAGMENT_NODE
+	? (ancestor as unknown as ParentNode)
+	: ancestor.parentElement;
+    if (!container) return [];
+    return (Array.from(container.querySelectorAll(LINK_ELEMENT_SELECTOR)) as LinkElement[])
+      .filter(element => range.intersectsNode(element));
   }
 
   // Cloning a selection (Range.cloneContents) never carries open shadow
@@ -130,7 +161,7 @@ export class SelectionLinkExtractor {
       const range = document.createRange();
       range.setStart(start.container, start.offset);
       range.setEnd(end.container, end.offset);
-      this.processFragment(range.cloneContents());
+      this.processRange(range);
       this.processShadowHosts(range);
     }
   }
@@ -222,7 +253,7 @@ export class SelectionLinkExtractor {
     for (let rangeIdx = 0; rangeIdx < selection.rangeCount; ++rangeIdx) {
       if (this.debug) { console.log('processing range', rangeIdx + 1) }
       const range = selection.getRangeAt(rangeIdx);
-      this.processFragment(range.cloneContents());
+      this.processRange(range);
       this.processShadowHosts(range);
     }
     this.processComposedShadowSelection(selection);
