@@ -212,3 +212,117 @@ test('extracts links from image-map areas and formaction buttons', async () => {
     areaServer.close();
   }
 });
+
+// Links to the local test server itself (which answers every path with the
+// same page), so the opened tabs fall under the test build's 127.0.0.1 host
+// permission. Without the `tabs` permission, which the extension doesn't
+// have, Chrome hides the URL of any tab outside its host permissions.
+const LOCAL_LINKS_HTML = `<!DOCTYPE html>
+<html><body>
+<p id="content">Read <a href="/first">first item</a> and <a href="/second">last item</a></p>
+</body></html>`;
+
+// Returns the open tabs whose URL (or pending URL, for tabs still loading)
+// is one of `urls`.
+async function tabsFor(urls: string[]): Promise<{ url: string; windowId: number; groupId: number }[]> {
+  const worker = context.serviceWorkers()[0];
+  return await worker.evaluate(async (urls) => {
+    const tabs = await chrome.tabs.query({});
+    return tabs
+      .map((t) => ({ url: (t.pendingUrl || t.url)!, windowId: t.windowId, groupId: t.groupId }))
+      .filter((t) => urls.includes(t.url));
+  }, urls);
+}
+
+test('Open puts the checked links in a new, named tab group in the current window', async () => {
+  const linkServer = await startTestServer(LOCAL_LINKS_HTML);
+  try {
+    const targets = [`${linkServer.url}first`, `${linkServer.url}second`];
+    const page = await context.newPage();
+    await page.goto(linkServer.url);
+    await selectTestPageContent(page);
+    const tabId = await getTestPageTabId();
+    const popup = await openPopupForTab(tabId);
+    const popupWindowId = await popup.evaluate(async () => (await chrome.windows.getCurrent()).id);
+
+    await popup.locator('#new-window-checkbox').uncheck();
+    await popup.fill('#tab-group-name', 'Reading');
+    for (const cb of await popup.locator('input[name="select-links"]').all()) {
+      await cb.check();
+    }
+    await popup.click('#open-button');
+
+    await expect.poll(async () => (await tabsFor(targets)).map((t) => t.url).sort()).toEqual(targets);
+    const opened = await tabsFor(targets);
+    expect(opened.every((t) => t.windowId === popupWindowId)).toBe(true);
+
+    const worker = context.serviceWorkers()[0];
+    const groups = await worker.evaluate(async () =>
+      (await chrome.tabGroups.query({ title: 'Reading' })).map((g) => g.id));
+    expect(groups).toHaveLength(1);
+    expect(opened.every((t) => t.groupId === groups[0])).toBe(true);
+  } finally {
+    linkServer.close();
+  }
+});
+
+test('Open with "new window" checked puts only the checked links in a new window', async () => {
+  const linkServer = await startTestServer(LOCAL_LINKS_HTML);
+  try {
+    const targets = [`${linkServer.url}first`, `${linkServer.url}second`];
+    const page = await context.newPage();
+    await page.goto(linkServer.url);
+    await selectTestPageContent(page);
+    const tabId = await getTestPageTabId();
+    const popup = await openPopupForTab(tabId);
+    const popupWindowId = await popup.evaluate(async () => (await chrome.windows.getCurrent()).id);
+
+    await popup.locator('#new-window-checkbox').check();
+    await popup.locator('input[name="select-links"]').nth(1).check(); // only "second"
+    await popup.click('#open-button');
+
+    await expect.poll(async () => (await tabsFor(targets)).map((t) => t.url)).toEqual([targets[1]]);
+    const [opened] = await tabsFor(targets);
+    expect(opened.windowId).not.toBe(popupWindowId);
+  } finally {
+    linkServer.close();
+  }
+});
+
+test('hovering a link row highlights that link on the page, and leaving clears it', async () => {
+  const page = await context.newPage();
+  await page.goto(server.url);
+  await selectTestPageContent(page);
+  const tabId = await getTestPageTabId();
+  const popup = await openPopupForTab(tabId);
+
+  const first = page.locator('a[href="https://example.com/first"]');
+  const second = page.locator('a[href="https://example.com/second"]');
+
+  await popup.locator('div.row').nth(1).hover();
+  await expect(second).toHaveClass(/open_selected_links_highlight/);
+  await expect(first).not.toHaveClass(/open_selected_links_highlight/);
+
+  await popup.locator('div.row').nth(0).hover();
+  await expect(first).toHaveClass(/open_selected_links_highlight/);
+  await expect(second).not.toHaveClass(/open_selected_links_highlight/);
+
+  await popup.locator('#open-button').hover(); // off the rows
+  await expect(page.locator('a.open_selected_links_highlight')).toHaveCount(0);
+});
+
+// Regression guard for the body keypress redirect into the filter: keys typed
+// into another text field must stay there.
+test('typing a tab group name keeps every character in the name box', async () => {
+  const page = await context.newPage();
+  await page.goto(server.url);
+  await selectTestPageContent(page);
+  const tabId = await getTestPageTabId();
+  const popup = await openPopupForTab(tabId);
+
+  await popup.click('#tab-group-name');
+  await popup.keyboard.type('Reading');
+
+  await expect(popup.locator('#tab-group-name')).toHaveValue('Reading');
+  await expect(popup.locator('#filter')).toHaveText('');
+});

@@ -39,6 +39,7 @@ const browserMock = vi.hoisted(() => ({
   },
   contextMenus: {
     create: vi.fn(),
+    removeAll: vi.fn(),
     onClicked: { addListener: vi.fn() },
   },
   commands: {

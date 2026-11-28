@@ -34,7 +34,7 @@ Output goes to `build/`. The `build/` and `package/` directories are generated; 
 **Key source files:**
 - `src/background/index.ts` — Service worker; registers context menus, keyboard commands, and orchestrates sessions
 - `src/contentScript/index.ts` + `src/contentScript/extractor.ts` — Injected into pages; DOM link extraction
-- `src/popup/index.ts` — The most complex file (~1500 lines); handles UI, link filtering/deduplication, display detection, tab group UI
+- `src/popup/index.ts` — The most complex file (~550 lines); handles UI, link filtering/deduplication, display detection, tab group UI
 - `src/common/extract-links.ts` — `OSLSession` class (message-based communication) and `makeTabsForLinks()` (tab/window/group creation)
 - `src/common/settings.ts` — Settings stored in `browser.storage.local`
 - `src/manifest.ts` — Generates both Chrome and Firefox manifests
@@ -82,6 +82,14 @@ Run a single test file: `bunx vitest run test/filename.test.ts`
 bun run test:e2e         # Chrome e2e (builds Chrome version first)
 bun run test:e2e-ff      # Firefox e2e (builds Firefox version first)
 ```
+
+Both suites need a headed browser. To avoid real windows, run them under Xvfb. On WSL, Xvfb's GLX extension crashes on startup (it loads the NVIDIA EGL driver), so disable it and unset the Wayland display:
+
+```bash
+env -u WAYLAND_DISPLAY xvfb-run -a -s "-extension GLX -screen 0 1280x1024x24" bun run test:e2e
+```
+
+CI runs the Chrome suite with plain `xvfb-run -a` (the `e2e-chrome` job in `.github/workflows/ci.yml`). The Firefox suite isn't in CI.
 
 **Chrome e2e** (`test/e2e.test.ts`): Uses Playwright's `chromium.launchPersistentContext` with `--load-extension`. Extension ID is stable due to the `key` field in `manifest.json`. Tests run headless=false (required for Chrome extensions).
 

@@ -1,4 +1,41 @@
 # Next version
+# Version 1.8.9
+* Fix hovering (or arrowing to) a link in the popup not highlighting it on
+  the page (#40)
+  * The content script recorded the links it found from a *copy* of the
+    selection (`Range.cloneContents()`), so the highlight was applied to
+    detached copies the user never sees; it only worked when the whole
+    selection was inside a single link
+  * It now records the page's own link elements, while still labelling a
+    partly selected link with just its selected text
+* Fix typing a new tab group name in the popup on Firefox (#40)
+  * The "type anywhere to jump into the filter" handler also caught
+    keystrokes typed into the tab group name box, so after the first
+    character focus jumped to the filter and the rest of the name went
+    there instead
+  * The handler now leaves keystrokes in text fields alone
+* Expand test coverage (#40)
+  * Unit tests for the background service worker: context-menu
+    registration, every menu item and keyboard command, copy, frame
+    targeting, deduplication, focus, and incognito window selection
+  * Chrome and Firefox e2e tests for opening links into a named tab group
+    and into a new window, hover highlighting, and typing a tab group name
+  * Run the Chrome e2e suite in CI under `xvfb-run`
+# Version 1.8.8
+* Fix shadow-root behavior and fall back to aria-label as well as title and
+  alt text when link text content not available. (#39)
+# Version 1.8.7
+* Fix links silently not opening on a freshly loaded page (#38)
+  * The injected content script is a lightweight loader that kicks off an
+    async import of the real module and returns immediately, so its message
+    listener could still be registering when the next request went out
+  * `setup()` only waited a fixed 10ms after reinjection before proceeding,
+    and the popup called it a second, redundant time on top of that, doubling
+    the race window; when the module wasn't ready in time the request failed
+    with "Could not establish connection" and the action silently did nothing
+  * `setup()` now polls until the content script actually responds instead of
+    guessing a delay
+  * Fixes #37
 * Fix a crash in the popup's link filter when a regex match ended at the very
   last character of the link list
   * `highlightRegex` dereferenced a possibly-null `TreeWalker` node after

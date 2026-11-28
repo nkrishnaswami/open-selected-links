@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, master]
 
+# Least privilege for GITHUB_TOKEN: every job only needs to read the code.
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: Lint, type-check, and test
@@ -29,3 +33,32 @@ jobs:
 
       - name: Test
         run: bun run test
+
+  e2e-chrome:
+    name: Chrome e2e (Playwright)
+    # Pinned: Playwright 1.59 can't install browsers on ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+
+      # Extensions need a headed browser; xvfb-run gives it a virtual display.
+      - name: Chrome e2e
+        run: xvfb-run -a bun run test:e2e
+
+      - name: Upload Playwright results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/

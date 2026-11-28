@@ -386,6 +386,17 @@ const filterRows = function() {
   }
 };
 
+// Elements that accept typed text: text-like <input>s, <textarea>, and
+// contenteditable elements (the filter itself is one).
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit',
+]);
+const isTextEntry = (target: EventTarget | null): boolean => {
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type);
+  if (target instanceof HTMLTextAreaElement) return true;
+  return target instanceof HTMLElement && target.isContentEditable;
+};
+
 const setupFilter = function() {
   const filterInput = document.getElementById('filter')!;
   const filterUrlsCheckbox = document.getElementById('filter-urls-checkbox')!;
@@ -400,7 +411,13 @@ const setupFilter = function() {
       event.preventDefault();
     }
   });
-  document.body.addEventListener('keypress', () => {
+  document.body.addEventListener('keypress', (event) => {
+    // Leave keystrokes alone when they're being typed into another text
+    // field (e.g. the tab group name); otherwise focus jumps to the filter
+    // after the first character and the rest of the text lands there.
+    if (isTextEntry(event.target)) {
+      return;
+    }
     // Moving focus synchronously, while the native keypress is still
     // bubbling, is enough for the browser to insert the character being
     // typed into the (newly focused) filter itself — no redispatch needed.
