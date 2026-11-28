@@ -1,13 +1,13 @@
 import { test, expect, chromium, type BrowserContext, type Page } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { buildPermissiveExtension, startTestServer, type TestServer } from './e2e-helpers';
+import { buildPermissiveExtension, chromeExtensionId, startTestServer, type TestServer } from './e2e-helpers';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // Extension ID is stable because manifest.json includes a fixed public key;
 // it's unaffected by copying the build to a temp dir with host_permissions added.
-const CHROME_EXTENSION_ID = 'hcihcignkpajeehfnomlncinacagapdf';
+const CHROME_EXTENSION_ID = chromeExtensionId(path.resolve(__dirname, '../build'));
 
 const TEST_PAGE_HTML = `<!DOCTYPE html>
 <html><body>

@@ -1,12 +1,13 @@
 import { test, expect, chromium, type BrowserContext } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { chromeExtensionId } from './e2e-helpers';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// Extension ID is stable because manifest.json includes a fixed public key.
-const CHROME_EXTENSION_ID = 'hcihcignkpajeehfnomlncinacagapdf';
 const EXTENSION_PATH = path.resolve(__dirname, '../build');
+// Extension ID is stable because manifest.json includes a fixed public key.
+const CHROME_EXTENSION_ID = chromeExtensionId(EXTENSION_PATH);
 
 let context: BrowserContext;
 
