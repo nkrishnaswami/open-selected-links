@@ -8,11 +8,21 @@
 // content script can be injected into our own test pages without that
 // gesture. The patched copy lives in a temp directory; the checked-in
 // manifest and the shipped `build/` output are never touched.
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import http from 'http';
 import type { AddressInfo } from 'net';
+
+// Chrome derives an unpacked extension's ID from the manifest's public `key`:
+// the first 32 hex digits of the key's SHA-256, with 0-f mapped to a-p. The
+// key (and so the ID) differs between branches, e.g. main vs. beta.
+export function chromeExtensionId(buildDir: string): string {
+  const manifest = JSON.parse(fs.readFileSync(path.join(buildDir, 'manifest.json'), 'utf-8'));
+  const digest = crypto.createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex');
+  return Array.from(digest.slice(0, 32), (c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
+}
 
 export function buildPermissiveExtension(buildDir: string): string {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'osl-e2e-'));
