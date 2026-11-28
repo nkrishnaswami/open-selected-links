@@ -1,19 +1,20 @@
 # Next version
+# Version 1.8.9
 * Fix hovering (or arrowing to) a link in the popup not highlighting it on
-  the page
+  the page (#40)
   * The content script recorded the links it found from a *copy* of the
     selection (`Range.cloneContents()`), so the highlight was applied to
     detached copies the user never sees; it only worked when the whole
     selection was inside a single link
   * It now records the page's own link elements, while still labelling a
     partly selected link with just its selected text
-* Fix typing a new tab group name in the popup on Firefox
+* Fix typing a new tab group name in the popup on Firefox (#40)
   * The "type anywhere to jump into the filter" handler also caught
     keystrokes typed into the tab group name box, so after the first
     character focus jumped to the filter and the rest of the name went
     there instead
   * The handler now leaves keystrokes in text fields alone
-* Expand test coverage
+* Expand test coverage (#40)
   * Unit tests for the background service worker: context-menu
     registration, every menu item and keyboard command, copy, frame
     targeting, deduplication, focus, and incognito window selection
