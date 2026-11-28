@@ -1,11 +1,9 @@
-import { defineConfig } from '@playwright/test';
-import path from 'path';
+import { defineConfig, chromium } from '@playwright/test';
 
-// Chrome binary bundled with playwright (full binary, supports extensions)
-const CHROME_EXECUTABLE = path.join(
-  process.env.HOME!,
-  '.cache/ms-playwright/chromium-1217/chrome-linux64/chrome'
-);
+// The full Chromium build installed by `bunx playwright install chromium`
+// (not the headless shell, which can't load extensions). Resolved by
+// Playwright itself so it tracks the installed Playwright version.
+const CHROME_EXECUTABLE = chromium.executablePath();
 
 export default defineConfig({
   testDir: './test',

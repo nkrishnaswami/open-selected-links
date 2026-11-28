@@ -1,4 +1,11 @@
 # Next version
+* Expand test coverage
+  * Unit tests for the background service worker: context-menu
+    registration, every menu item and keyboard command, copy, frame
+    targeting, deduplication, focus, and incognito window selection
+  * Chrome and Firefox e2e tests for opening links into a named tab group
+    and into a new window, hover highlighting, and typing a tab group name
+  * Run the Chrome e2e suite in CI under `xvfb-run`
 # Version 1.8.8
 * Fix shadow-root behavior and fall back to aria-label as well as title and
   alt text when link text content not available. (#39)

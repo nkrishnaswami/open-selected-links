@@ -380,3 +380,184 @@ test('extracts links from image-map areas and formaction buttons on Firefox', as
     await closePopupWindow(homeHandle);
   }
 });
+
+// Mirrors LOCAL_LINKS_HTML in test/e2e-popup-behavior.test.ts: links back to
+// the local test server, so the opened tabs fall under the test build's
+// 127.0.0.1 host permission and their URLs are visible to tabs.query().
+const LOCAL_LINKS_HTML = `<!DOCTYPE html>
+<html><body>
+<p id="content">Read <a href="/first">first item</a> and <a href="/second">last item</a></p>
+</body></html>`;
+
+interface OpenedTab { id: number; url: string; windowId: number; groupId: number }
+
+// Runs `script` (an execute/async body that calls `callback`) in a scratch
+// extension tab, so `browser.*` is available even after the popup has closed
+// itself, then closes that tab and returns to `homeHandle`.
+async function inExtensionTab(homeHandle: string, script: string, args: any[] = []): Promise<any> {
+  const before = new Set<string>(await gd('GET', `/session/${sessionId}/window/handles`));
+  await gd('POST', `/session/${sessionId}/window/new`, { type: 'tab' });
+  const handles: string[] = await gd('GET', `/session/${sessionId}/window/handles`);
+  await switchWindow(handles.find(h => !before.has(h))!);
+  await navigateTo(`moz-extension://${extensionUuid}/html/options.html`);
+  try {
+    return await executeAsyncScript(script, args);
+  } finally {
+    await gd('DELETE', `/session/${sessionId}/window`);
+    await switchWindow(homeHandle);
+  }
+}
+
+async function tabsFor(homeHandle: string, urls: string[]): Promise<OpenedTab[]> {
+  return inExtensionTab(homeHandle, `
+    const [urls, callback] = arguments;
+    browser.tabs.query({}).then(tabs => callback(tabs
+      .filter(t => urls.includes(t.url))
+      .map(t => ({ id: t.id, url: t.url, windowId: t.windowId, groupId: t.groupId ?? -1 }))));
+  `, [urls]);
+}
+
+// Polls until the tabs for `urls` settle into `expectedUrls` (sorted), or
+// gives up after `timeoutMs` and returns what it last saw.
+async function waitForTabs(homeHandle: string, urls: string[], expectedUrls: string[], timeoutMs = 5000): Promise<OpenedTab[]> {
+  const start = Date.now();
+  let tabs: OpenedTab[] = [];
+  while (Date.now() - start < timeoutMs) {
+    tabs = await tabsFor(homeHandle, urls);
+    if (JSON.stringify(tabs.map(t => t.url).sort()) === JSON.stringify([...expectedUrls].sort())) break;
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  return tabs;
+}
+
+// Closes any popup tab still open (it closes itself after a successful
+// Open) and every tab the test opened, then returns to `homeHandle`.
+async function cleanUpAfterOpen(homeHandle: string, urls: string[]) {
+  const handles: string[] = await gd('GET', `/session/${sessionId}/window/handles`);
+  for (const h of handles) {
+    if (h === homeHandle) continue;
+    await switchWindow(h);
+    const url: string = await gd('GET', `/session/${sessionId}/url`);
+    if (url.startsWith('moz-extension://')) await gd('DELETE', `/session/${sessionId}/window`);
+  }
+  await switchWindow(homeHandle);
+  const opened = await tabsFor(homeHandle, urls);
+  if (opened.length) {
+    await inExtensionTab(homeHandle, `
+      const [ids, callback] = arguments;
+      browser.tabs.remove(ids).then(() => callback(true), () => callback(false));
+    `, [opened.map(t => t.id)]);
+  }
+}
+
+test('Open puts the checked links in a new, named tab group in the current window on Firefox', async () => {
+  const linkServer = await startTestServer(LOCAL_LINKS_HTML);
+  const targets = [`${linkServer.url}first`, `${linkServer.url}second`];
+  const { homeHandle } = await openTestPageAndPopup(linkServer.url);
+  try {
+    const { popupWindowId, hasTabGroups } = await executeAsyncScript(`
+      const callback = arguments[arguments.length - 1];
+      browser.windows.getCurrent().then(w => callback({
+        popupWindowId: w.id, hasTabGroups: browser.tabGroups !== undefined,
+      }));
+    `);
+    await executeScript(`
+      document.getElementById('new-window-checkbox').checked = false;
+      for (const cb of document.querySelectorAll('input[name="select-links"]')) cb.checked = true;
+    `);
+    // Set directly: typing it hits the keystroke-redirect bug tested below.
+    await executeScript(`document.getElementById('tab-group-name').value = 'Reading';`);
+    await click(await findElement('#open-button'));
+
+    const opened = await waitForTabs(homeHandle, targets, targets);
+    expect(opened.map(t => t.url).sort()).toEqual(targets);
+    expect(opened.every(t => t.windowId === popupWindowId)).toBe(true);
+
+    if (hasTabGroups) {
+      const groupIds: number[] = await inExtensionTab(homeHandle, `
+        const callback = arguments[arguments.length - 1];
+        browser.tabGroups.query({ title: 'Reading' }).then(gs => callback(gs.map(g => g.id)));
+      `);
+      expect(groupIds).toHaveLength(1);
+      expect(opened.every(t => t.groupId === groupIds[0])).toBe(true);
+    }
+  } finally {
+    await cleanUpAfterOpen(homeHandle, targets);
+    linkServer.close();
+  }
+});
+
+test('Open with "new window" checked puts only the checked links in a new window on Firefox', async () => {
+  const linkServer = await startTestServer(LOCAL_LINKS_HTML);
+  const targets = [`${linkServer.url}first`, `${linkServer.url}second`];
+  const { homeHandle } = await openTestPageAndPopup(linkServer.url);
+  try {
+    const popupWindowId = await executeAsyncScript(`
+      const callback = arguments[arguments.length - 1];
+      browser.windows.getCurrent().then(w => callback(w.id));
+    `);
+    await executeScript(`
+      document.getElementById('new-window-checkbox').checked = true;
+      document.querySelectorAll('input[name="select-links"]')[1].checked = true;
+    `);
+    await click(await findElement('#open-button'));
+
+    const opened = await waitForTabs(homeHandle, targets, [targets[1]]);
+    expect(opened.map(t => t.url)).toEqual([targets[1]]);
+    expect(opened[0].windowId).not.toBe(popupWindowId);
+  } finally {
+    await cleanUpAfterOpen(homeHandle, targets);
+    linkServer.close();
+  }
+});
+
+// Known bug, same as the Chrome test of this name: the content script
+// highlights detached clones from range.cloneContents() rather than the
+// page's own links. Remove test.fail() once that's fixed.
+test('hovering a link row highlights that link on the page on Firefox', async () => {
+  test.fail();
+  const { homeHandle } = await openTestPageAndPopup(basicServer.url);
+  const popupHandle = await getWindowHandle();
+  try {
+    const row = await gd('POST', `/session/${sessionId}/element`, {
+      using: 'css selector', value: 'div.row:nth-child(2)',
+    });
+    await gd('POST', `/session/${sessionId}/actions`, {
+      actions: [{ type: 'pointer', id: 'mouse', actions: [
+        { type: 'pointerMove', origin: row, x: 0, y: 0 },
+      ] }],
+    });
+    // Check the page while the popup (and its hover) is still open.
+    await switchWindow(homeHandle);
+    let highlighted: string[] = [];
+    for (let i = 0; i < 15 && highlighted.length === 0; i++) {
+      await new Promise(resolve => setTimeout(resolve, 200));
+      highlighted = await executeScript(`
+        return Array.from(document.querySelectorAll('a.open_selected_links_highlight')).map(a => a.href);
+      `);
+    }
+    expect(highlighted).toEqual(['https://example.com/second']);
+  } finally {
+    await switchWindow(popupHandle);
+    await closePopupWindow(homeHandle);
+  }
+});
+
+// Known bug: setupFilter's document.body keypress listener moves focus to the
+// filter on *any* keypress, including ones typed into the tab-group name box,
+// so only the first character lands there ("R"; "eading" goes to the filter).
+// Remove test.fail() once that listener ignores keystrokes in text inputs.
+test('typing a tab group name keeps every character in the name box on Firefox', async () => {
+  test.fail();
+  const { homeHandle } = await openTestPageAndPopup(basicServer.url);
+  try {
+    await sendKeys(await findElement('#tab-group-name'), 'Reading');
+    const result = await executeScript(`return {
+      group: document.getElementById('tab-group-name').value,
+      filter: document.getElementById('filter').textContent,
+    };`);
+    expect(result).toEqual({ group: 'Reading', filter: '' });
+  } finally {
+    await closePopupWindow(homeHandle);
+  }
+});
