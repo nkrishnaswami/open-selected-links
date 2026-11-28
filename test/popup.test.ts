@@ -363,6 +363,20 @@ describe('body keypress redirect to filter', () => {
     expect(document.activeElement).toBe(filter);
   });
 
+  test('keystrokes typed into the tab group name stay there', () => {
+    const groupName = document.getElementById('tab-group-name') as HTMLInputElement;
+    groupName.focus();
+    groupName.dispatchEvent(new KeyboardEvent('keypress', { key: 'R', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(groupName);
+  });
+
+  test('keystrokes on a focused checkbox still move focus to the filter', () => {
+    const checkbox = document.getElementById('new-window-checkbox') as HTMLInputElement;
+    checkbox.focus();
+    checkbox.dispatchEvent(new KeyboardEvent('keypress', { key: 'a', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(document.getElementById('filter'));
+  });
+
   test('keystrokes typed directly into the filter do not throw', () => {
     const filter = document.getElementById('filter')!;
     const event = new KeyboardEvent('keypress', { key: 'a', bubbles: true, cancelable: true });
