@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, beta]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, beta]
 
 # Least privilege for GITHUB_TOKEN: every job only needs to read the code.
 permissions:
